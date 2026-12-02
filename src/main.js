@@ -1,4 +1,5 @@
 import './style.css';
+import './install.js';
 import {mountScene} from './scene.js';
 import {DRUGS, CASES, CATALOG_DATE, CATALOG_REVIEW} from './catalog.js';
 import {CITIES,GOODS,guests,caseFor,quantity,usedSpace,shelfLimit,dateKey,hourKST,emptyDay} from './engine.js';

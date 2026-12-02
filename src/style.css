@@ -87,6 +87,13 @@ a { color: var(--forest); text-underline-offset: .18em; }
   white-space: nowrap;
 }
 .topbar .account-btn, .topbar .account { margin-left: auto; }
+.topbar-actions { margin-left: auto; display: flex; align-items: center; gap: .4rem; }
+.install-btn { min-height: 44px; padding: .4rem .65rem; border: 0; border-radius: 999px; background: var(--sage); color: var(--forest); font-size: .85rem; font-weight: 700; white-space: nowrap; }
+@media (max-width: 359px) {
+  .topbar { flex-wrap: wrap; }
+  .topbar-actions { gap: .25rem; }
+}
+@media (display-mode: standalone) { #install { display: none; } }
 .account-btn, .ghost, .secondary, .primary, .choice, .option, .navtabs button, .row button {
   min-height: 44px;
   border-radius: 11px;
