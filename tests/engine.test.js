@@ -1,9 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createShop,apply,guests,caseFor,quantity,dateKey,DAY} from '../src/engine.js';
+import {createShop,apply,guests,caseFor,quantity,dateKey,DAY,CITIES,WEATHER_LOCATIONS} from '../src/engine.js';
 import {CASES,DRUGS} from '../src/catalog.js';
 const start=Date.parse('2026-12-02T14:50:00Z');
 function open(){return createShop({name:'검증약국',city:'서울',district:'의원 앞'},start,'test-shop');}
+test('개점 지역 다섯 곳과 이전 약국의 영업·날씨',()=>{
+  assert.deepEqual(Object.keys(CITIES),['서울','거제','양산','통영','창원']);
+  for(const city of Object.keys(CITIES))assert.equal(createShop({name:'약국',city,district:'주택가'},start,'new').city,city);
+  for(const city of ['부산','제주']){
+    const shop={...open(),city};
+    assert.throws(()=>createShop(shop,start,'new'));
+    assert.equal(go(shop,'clock',start+60000).city,city);
+    assert.ok(WEATHER_LOCATIONS[city].every(Number.isFinite));
+  }
+});
 function go(s,type,at,data={}){return apply(s,{type,at,shop:s.id,id:'atest',...data});}
 function serve(s,g,t){
   const c=caseFor(g);

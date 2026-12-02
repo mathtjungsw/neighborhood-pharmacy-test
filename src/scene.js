@@ -54,15 +54,8 @@ function releaseModel(root) {
 
 /** Show the baked portrait while the lightweight, interactive glTF miniature loads. */
 export function mountScene(container, { onPick } = {}) {
-  const still = document.createElement('img');
-  still.src = asset('pharmacy.webp');
-  still.alt = '약장과 접수대, 입고 선반이 있는 입체 동네약국';
-  still.draggable = false;
-  Object.assign(still.style, {
-    position: 'absolute', inset: '0', width: '100%', height: '100%',
-    objectFit: 'contain', pointerEvents: 'none',
-  });
-  container.append(still);
+  const frameBounds=container.querySelector('#scene-frame');
+  const still=frameBounds.querySelector('img');
   let renderer;
   const limitedDevice = Math.min(navigator.hardwareConcurrency || 4, navigator.deviceMemory || 8) <= 4;
   try {
@@ -119,10 +112,10 @@ export function mountScene(container, { onPick } = {}) {
   function applyCamera() {
     camera.position.copy(animatedTarget).add(viewOffset);
     camera.lookAt(animatedTarget);
-    camera.left = -shot.halfWidth / zoom + shot.dx;
-    camera.right = shot.halfWidth / zoom + shot.dx;
-    camera.top = shot.halfHeight / zoom + shot.dy;
-    camera.bottom = -shot.halfHeight / zoom + shot.dy;
+    camera.left = (-shot.halfWidth + shot.dx) / zoom;
+    camera.right = (shot.halfWidth + shot.dx) / zoom;
+    camera.top = (shot.halfHeight + shot.dy) / zoom;
+    camera.bottom = (-shot.halfHeight + shot.dy) / zoom;
     camera.updateProjectionMatrix();
   }
 
@@ -134,10 +127,12 @@ export function mountScene(container, { onPick } = {}) {
     const width = container.clientWidth, height = container.clientHeight;
     if (!width || !height) return;
     renderer.setSize(width, height, false);
-    const ratio = width / height;
-    shot.halfWidth = Math.max(5.32, 3.82 * ratio);
-    shot.halfHeight = shot.halfWidth / ratio;
-    shot.dy = -.10;
+    const frame=frameBounds.getBoundingClientRect(),stage=container.getBoundingClientRect();
+    const scale=Math.min(Math.max(1,frame.width)/10.35,Math.max(1,frame.height)/6.9);
+    shot.halfWidth=width/(2*scale);
+    shot.halfHeight=height/(2*scale);
+    shot.dx=(width/2-(frame.left-stage.left+frame.width/2))/scale;
+    shot.dy=((frame.top-stage.top+frame.height/2)-height/2)/scale-.1;
     applyCamera();
     redraw = true;
     schedule();
@@ -244,6 +239,7 @@ export function mountScene(container, { onPick } = {}) {
   document.addEventListener('visibilitychange', visibility);
   const sizeObserver = new ResizeObserver(resize);
   sizeObserver.observe(container);
+  sizeObserver.observe(frameBounds);
   const viewObserver = new IntersectionObserver(([entry]) => { inView = entry.isIntersecting; visibility(); });
   viewObserver.observe(container);
   resize();

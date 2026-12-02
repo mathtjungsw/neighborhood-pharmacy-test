@@ -1,6 +1,10 @@
 import { CASES, DRUGS } from './catalog.js';
 
-export const CITIES = {서울:[37.5665,126.978],부산:[35.1796,129.0756],제주:[33.4996,126.5312]};
+export const CITIES = {
+  서울:[37.5665,126.978], 거제:[34.8825,128.62666], 양산:[35.34199,129.03358],
+  통영:[34.84957,128.4278], 창원:[35.22806,128.6811],
+};
+export const WEATHER_LOCATIONS = {...CITIES,부산:[35.1796,129.0756],제주:[33.4996,126.5312]};
 export const GOODS = {...DRUGS, pouch:{name:'방수 소지품 파우치',cost:900,price:1800}};
 export const DAY = 86400000;
 export const dateKey = time => new Date(time + 9*3600000).toISOString().slice(0,10);
@@ -25,9 +29,9 @@ function newGuest(s,t,wet=false) {
   s.queue[id]={id,n,caseId:wet && n%8===0?'rain-shop':CASES[index].id,step:0};
   s.nextGuest=t+(rush?14000:s.district==='주택가' && hour>=17?18000:23000);
 }
-export function createShop({name,city,district},t,id){
+export function createShop({name,city,district},t,id,locations=CITIES){
   const label=String(name||'').trim().slice(0,20);
-  if(!label||!Object.hasOwn(CITIES,city)||!['의원 앞','주택가'].includes(district))throw Error('약국 이름과 지역, 상권을 확인해 주세요.');
+  if(!label||!Object.hasOwn(locations,city)||!['의원 앞','주택가'].includes(district))throw Error('약국 이름과 지역, 상권을 확인해 주세요.');
   const s={schema:1,id,name:label,city,district,opened:t,updated:t,cash:60000,level:1,lastGuest:0,nextGuest:t,day:dateKey(t),lots:{},orders:{},queue:{},days:{},learned:{},slots:{},total:0,recall:'start-geborin-b'};
   for(const drug of Object.keys(GOODS))s.lots['start-'+drug]={drug,qty:5,expires:t+30*DAY,held:false};
   s.lots[s.recall]={drug:'geborin',qty:1,expires:t+45*DAY,held:false};

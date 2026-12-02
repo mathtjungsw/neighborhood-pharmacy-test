@@ -2,11 +2,26 @@
   "rules": {
     ".read": false,
     ".write": false,
+    "shops": {
+      ".read": "query.orderByKey && query.limitToFirst != null && query.limitToFirst <= 13",
+      "$uid": {
+        ".write": "auth != null && auth.uid == $uid && newData.exists()",
+        ".validate": "newData.hasChildren(['name','city','district','level','total','opened'])",
+        "name": { ".validate": "newData.val() == newData.parent().parent().parent().child('players').child($uid).child('game/name').val()" },
+        "city": { ".validate": "newData.val() == newData.parent().parent().parent().child('players').child($uid).child('game/city').val()" },
+        "district": { ".validate": "newData.val() == newData.parent().parent().parent().child('players').child($uid).child('game/district').val()" },
+        "level": { ".validate": "newData.val() == newData.parent().parent().parent().child('players').child($uid).child('game/level').val()" },
+        "total": { ".validate": "newData.val() == newData.parent().parent().parent().child('players').child($uid).child('game/total').val()" },
+        "opened": { ".validate": "newData.val() == newData.parent().parent().parent().child('players').child($uid).child('game/opened').val()" },
+        "$other": { ".validate": false }
+      }
+    },
     "players": {
       "$uid": {
         ".read": "auth != null && auth.uid == $uid",
         ".write": "auth != null && auth.uid == $uid && newData.exists() && ((!data.exists() && newData.child('rev').val() == 1) || (data.exists() && newData.child('rev').val() == data.child('rev').val()+1))",
         ".validate": "newData.hasChildren(['rev','game'])",
+        "listing": { ".validate": "newData.val() == 1" },
         "rev": {
           ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 1000000000000 && newData.val() % 1 == 0"
         },
@@ -22,7 +37,7 @@
             ".validate": "newData.isString() && newData.val().length <= 20"
           },
           "city": {
-            ".validate": "newData.val() == '서울' || newData.val() == '부산' || newData.val() == '제주'"
+            ".validate": "newData.val() == '서울' || newData.val() == '거제' || newData.val() == '양산' || newData.val() == '통영' || newData.val() == '창원' || newData.val() == '부산' || newData.val() == '제주'"
           },
           "district": {
             ".validate": "newData.val() == '의원 앞' || newData.val() == '주택가'"

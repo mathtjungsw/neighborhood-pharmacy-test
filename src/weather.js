@@ -1,4 +1,4 @@
-import {CITIES} from './engine.js';
+import {WEATHER_LOCATIONS} from './engine.js';
 const pending=new Map(),cache=new Map();
 function last(city){
   if(cache.has(city))return cache.get(city);
@@ -8,7 +8,7 @@ export async function getWeather(city){
   const old=last(city);
   if(old&&Date.now()-old.fetched<3600000)return old;
   if(pending.has(city))return pending.get(city);
-  const [latitude,longitude]=CITIES[city];
+  const [latitude,longitude]=WEATHER_LOCATIONS[city];
   const params=new URLSearchParams({latitude,longitude,timezone:'Asia/Seoul',current:'temperature_2m,weather_code',daily:'weather_code,precipitation_probability_max',forecast_days:2});
   const request=(async()=>{
     try{
