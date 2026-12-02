@@ -11,7 +11,13 @@ const money=n=>Number(n||0).toLocaleString('ko-KR')+'원';
 const tabs={counter:'접수',shelf:'약장',order:'발주',ledger:'장부',guide:'도감'};
 const labels={consult:'복약 상담',rx:'처방 접수',sale:'매장 판매',inquiry:'처방 문의'};
 let state={},s,tab='counter',city='서울',district='의원 앞',name='',active='',drug='',shipment='',forecast=null,weatherCity='',nextWeather=0,notice='',stamp=0,busy=false,wrong='',selectedLot='',oldShop='',picked=null;
-const scene=mountScene($('#scene'),{onPick(k){if(s){picked=k;selectTab(k);}}});
+const scene=mountScene($('#scene'),{onPick(k){if(s){focusStation(k);selectTab(k);}}});
+function focusStation(k){
+  picked=k;
+  if(k&&!history.state?.pharmacyFocus)history.pushState({pharmacyFocus:true},'');
+}
+window.addEventListener('popstate',()=>{picked=null;drawSky();});
+$('#overview').onclick=()=>{if(history.state?.pharmacyFocus)history.back();else{picked=null;drawSky();}};
 const button=(value,label,klass='secondary',extra='')=>'<button type="button" class="'+klass+'" data-act="'+esc(value)+'" '+extra+'>'+label+'</button>';
 const row=(title,sub,control='')=>'<div class="row"><div class="row-main"><strong>'+title+'</strong><small>'+sub+'</small></div>'+control+'</div>';
 const title=(name,sub='')=>'<div class="desk-head"><h2 class="section-title">'+name+'</h2>'+(sub?'<p>'+sub+'</p>':'')+'</div>';
@@ -39,6 +45,7 @@ function drawSky(){
   const w=forecast;
   $('#weather').textContent=w?sky(w.code)+' '+w.temp+'° · '+(w.stale?'최근 자료':koreanTime(Date.now())):koreanTime(Date.now())+' · 날씨 확인 중';
   $('#caption').textContent=s?'대기 '+guests(s).length+'명 · '+state.status:'개점 준비 중';
+  $('#overview').hidden=!s||!picked;
   scene.update({queue:s?guests(s).length:2,weatherCode:w?.code||0,hour:hourKST(Date.now()),focus:s?(picked||null):null});
 }
 function welcome(){
@@ -120,7 +127,7 @@ function accountDialog(){
 }
 async function clicked(key){
   const [op,arg]=key.split(':');if(busy)return;
-  if(op==='tab'){picked=['counter','shelf','order'].includes(arg)?arg:null;return selectTab(arg);}
+  if(op==='tab'){focusStation(['counter','shelf','order'].includes(arg)?arg:null);return selectTab(arg);}
   if(op==='city')city=arg;if(op==='area')district=arg;
   if(op==='guest'){active=arg;wrong='';}if(op==='drug')drug=arg;if(op==='guideList')drug='';if(op==='inspect')shipment=arg;
   notice='';

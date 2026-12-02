@@ -17,6 +17,8 @@ node tests/rules.mjs
 
 Vite 개발 서버의 127.0.0.1 주소에 `?emulator`를 붙이면 로컬 Google 모의 로그인과 DB를 사용한다. 공개 빌드는 약국 전용 Firebase 설정을 사용한다. 게임 자료는 약국 전용 저장소에서만 배포한다.
 
+두 기기의 로그인·저장 검증은 에뮬레이터 실행 후 `npm run dev -- --port 4377`을 열고 `node tests/browser.mjs`로 실행한다. 설치된 Chrome과 서로 독립된 브라우저 환경 두 개를 사용한다. 테스트는 이 PC에 저장한 약국을 계정에 연결하고, 다른 기기에서 상담을 마친 뒤 오프라인 발주 5건이 중복 없이 합쳐지는지 확인한다.
+
 ## 테스트 배포
 
 GitHub Actions가 main의 단위 테스트와 빌드를 마친 뒤 Pages에 배포한다. 서버 저장 규칙 변경은 `firebase deploy --only database --project dongne-pharmacy-test-261202`로 배포한다. 계정은 Firebase Google 로그인, 저장소는 동남아 리전의 Spark Realtime Database를 사용한다. 소스에 포함된 Firebase 웹 앱 식별 설정은 공개 설정이다. 사용자 데이터 접근은 계정별 보안 규칙으로 제한한다. 이전 버전 복구는 검증된 커밋으로 되돌려 배포하고 현재 저장 형식과의 호환을 먼저 확인한다.

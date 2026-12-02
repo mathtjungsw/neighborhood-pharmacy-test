@@ -63,7 +63,8 @@ async function sync(){
     let head=rev===record.rev&&record.base?{rev,game:record.base,seqs:record.seqs||{}}:rev?await cloud(key):null;
     if(key!==owner)return;
     if(head?.game)head.game=normalize(head.game);
-    if(head?.game && record.current && head.game.id!==record.current.id){
+    const importingGuest=!record.base && record.pending.some(e=>e.action.type==='adopt') && !head?.seqs?.[record.device];
+    if(head?.game && record.current && (head.game.id!==record.current.id || (importingGuest && head.game.updated!==record.current.updated))){
       choice={key,cloud:head,local:record.current};message='두 약국 중 이어갈 곳을 골라 주세요.';return;
     }
     const seen=head?.seqs?.[record.device]||0;
@@ -84,6 +85,10 @@ async function sync(){
         r.current=reapply(head.game,r.pending).state;
       });
     }
+    const latest=await read(key);
+    if(key===owner && latest?.candidate && head?.game && !latest.pending.length){
+      choice={key,cloud:head,local:latest.candidate};message='이 기기의 게스트 약국과 계정 진행 중 이어갈 곳을 고르세요.';
+    }else if(latest?.pending.length)schedule(150);
     message=failed.length?'겹친 작업 보류 · '+failed[0]:'계정 저장 완료';
   }catch(e){message=navigator.onLine?'기기에 저장됨 · 서버 동기화 재시도 중':'오프라인 · 기기에 저장됨';schedule(12000);}
   finally{working=false;changed();}
@@ -94,8 +99,13 @@ export function startStorage(listener){
     ready=false;user=account;owner=account?.uid||'guest';choice=null;message='';
     if(account){
       const old=await read(owner),guest=await read('guest');
-      if(!old?.current && guest?.current){
-        await mutate(owner,r=>{r.current=guest.current;r.pending.push({seq:++r.seq,action:{type:'adopt',state:guest.current}});});
+      const guestTag=guest?.current && guest.current.id+'_'+guest.current.updated;
+      if(guestTag && old?.guestTag!==guestTag){
+        await mutate(owner,r=>{
+          if(!r.current){r.current=guest.current;r.pending.push({seq:++r.seq,action:{type:'adopt',state:guest.current}});}
+          else if(r.current.id!==guest.current.id||guest.current.updated!==r.current.updated)r.candidate=guest.current;
+          r.guestTag=guestTag;
+        });
       }
     }
     ready=true;changed();if(account)schedule(10);
@@ -107,7 +117,7 @@ export function startStorage(listener){
 export async function snapshot(){
   const key=owner,record=await read(key);
   return {game:record?.current||null,user,ready,choice,hasBackup:!!record?.backup,warning:record?.warning,
-    status:!user?'이 기기에 저장':working?'계정 동기화 중':message||(record?.pending.length?'기기에 저장됨':'계정 연결됨')};
+    status:!user?'이 기기에 저장':working?'계정 동기화 중':record?.pending.length?(navigator.onLine?'기기에 저장됨 · 동기화 대기':'오프라인 · 기기에 저장됨'):(message||'계정 연결됨')};
 }
 export function action(type,data={}){
   return ordered(async()=>{
@@ -128,9 +138,9 @@ export function choose(which){
     if(which==='local'){
       const nextRev=head.rev+1;
       await cloud(owner,'',{game:c.local,rev:nextRev,seqs:null});
-      await mutate(owner,r=>{r.backup=head.game;r.base=c.local;r.current=c.local;r.rev=nextRev;r.pending=[];r.seqs={};r.warning='선택 전 계정 약국 사본을 보관했습니다.';});
+      await mutate(owner,r=>{delete r.candidate;r.backup=head.game;r.base=c.local;r.current=c.local;r.rev=nextRev;r.pending=[];r.seqs={};r.warning='선택 전 계정 약국 사본을 보관했습니다.';});
     }else{
-      await mutate(owner,r=>{r.backup=r.current;r.base=normalize(head.game);r.current=r.base;r.rev=head.rev;r.pending=[];r.seqs=head.seqs||{};r.warning='이 기기의 이전 약국 사본을 보관했습니다.';});
+      await mutate(owner,r=>{r.backup=c.local;delete r.candidate;r.base=normalize(head.game);r.current=r.base;r.rev=head.rev;r.pending=[];r.seqs=head.seqs||{};r.warning='이 기기의 이전 약국 사본을 보관했습니다.';});
     }
     choice=null;message='계정 저장 완료';changed();
   });
