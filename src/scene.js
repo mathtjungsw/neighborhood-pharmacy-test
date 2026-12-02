@@ -209,7 +209,7 @@ export function mountScene(container, { onPick } = {}) {
     ray.setFromCamera(pointer, camera);
     for (const hit of ray.intersectObjects(hitMeshes, false)) {
       const station = hit.object.userData.station;
-      if (station.owner.visible) return station.action || null;
+      if (station.owner.visible) return station.action ? station : null;
     }
     return null;
   }
@@ -218,7 +218,7 @@ export function mountScene(container, { onPick } = {}) {
   function up(event) {
     if (press && Math.hypot(event.clientX - press[0], event.clientY - press[1]) < 9) {
       const result = hit(event);
-      if (result) onPick?.(result);
+      if (result) onPick?.(result.action, result.guestIndex);
     }
     press = null;
   }
@@ -259,7 +259,7 @@ export function mountScene(container, { onPick } = {}) {
         if (!child.isMesh) return;
         child.castShadow = owner.name !== 'Interior';
         child.receiveShadow = true;
-        child.userData.station = { action: owner.name === 'Drawer' ? 'shelf' : action, owner };
+        child.userData.station = { action: owner.name === 'Drawer' ? 'shelf' : action, owner, guestIndex: guest ? Number(guest[1])-1 : null };
         hitMeshes.push(child);
       });
     }

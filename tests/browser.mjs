@@ -22,13 +22,13 @@ async function loginGoogle(page,context,create){
 }
 async function synced(p){await p.locator('#caption').filter({hasText:'계정 저장 완료'}).waitFor({state:'attached',timeout:40000});}
 try{
-  const a=await browser.newContext({viewport:{width:390,height:844}}),p=await a.newPage();
+  const a=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true}),p=await a.newPage();
   p.on('pageerror',e=>console.error('page error:',e.message));
   await p.goto(origin+'/?emulator',{waitUntil:'domcontentloaded'});await p.getByPlaceholder('우리동네약국').fill(shopName);
   await p.getByLabel('거제',{exact:true}).check();
   await p.getByRole('button',{name:'약국 개점하기'}).click();
   await p.locator('[data-act="tab:counter"]').click();
-  await p.locator('[data-act="answer:0"]').click();await p.getByText('게보린정 성분표에서도', {exact:false}).first().waitFor();
+  await p.getByRole('radio',{name:'아세트아미노펜'}).tap();await p.getByRole('button',{name:'답변 확인'}).tap();await p.getByText('게보린정 성분표에서도', {exact:false}).first().waitFor();
   await loginGoogle(p,a,true);await synced(p);
   const b=await browser.newContext({viewport:{width:360,height:640}}),q=await b.newPage();
   let releaseLookup;
@@ -39,7 +39,7 @@ try{
   releaseLookup();
   await q.getByRole('heading',{name:shopName}).waitFor();await synced(q);
   await q.locator('[data-act="tab:counter"]').click();
-  await q.locator('[data-act="answer:2"]').click();await q.locator('[data-act="finish"]').click();
+  await q.getByRole('radio',{name:'아세트아미노펜'}).check();await q.getByRole('button',{name:'답변 확인'}).click();await q.getByRole('button',{name:'상담 마치기'}).click();
   await q.locator('[data-act="tab:ledger"]').click();await q.getByText('1건',{exact:true}).first().waitFor();
   await synced(q);
   await a.setOffline(true);

@@ -8,8 +8,9 @@
   </section>
   <aside id="desk" class="desk" aria-label="약국 업무">
     <div id="sheet-bar" hidden><strong id="sheet-label"></strong><button type="button" id="close-sheet" data-act="close" aria-label="메뉴 닫기">닫기 <span aria-hidden="true">×</span></button></div>
-    <div class="sheet-scroll"><div id="status" class="notice" role="status"></div><div id="content">저장한 약국을 확인하고 있어요…</div></div>
-    <div id="open-footer" hidden><button id="open-shop" class="primary" type="submit" form="opening-form" disabled>약국 개점하기</button></div>
+    <div class="sheet-scroll"><div id="status" class="notice" role="status"></div><div id="guest-list" class="choice-row" role="group" aria-label="대기 손님" hidden></div><div id="content">저장한 약국을 확인하고 있어요…</div></div>
+    <div id="consult-footer" class="sheet-footer" hidden><span id="consult-feedback" role="status"></span><button type="submit" class="primary" form="consult-form" id="consult-submit" disabled>답변 확인</button></div>
+    <div id="open-footer" class="sheet-footer" hidden><button id="open-shop" class="primary" type="submit" form="opening-form" disabled>약국 개점하기</button></div>
   </aside>
   <nav id="dock" class="navtabs" aria-label="약국 메뉴" hidden></nav>
   <div id="visit-actions" class="visit-actions" hidden><button type="button" class="secondary" data-act="directory">약국 목록</button><button type="button" class="primary" data-act="home">내 약국으로</button></div>

@@ -33,12 +33,14 @@ self.addEventListener('activate', event => {
       if (key !== previous) await caches.delete(key);
     }
     await self.clients.claim();
-    if (migrating) {
-      // The legacy app has no update listener. Its open windows need one navigation.
-      // Navigation will fetch the new shell after this activation event finishes.
-      for (const client of await self.clients.matchAll({type: 'window'})) {
-        if (isGamePage(client.url)) client.navigate(client.url).catch(() => {});
-      }
+    for (const client of await self.clients.matchAll({type: 'window'})) {
+      const url = new URL(client.url);
+      const requestedRelease = url.searchParams.get('update') === release.version;
+      if (!isGamePage(url) || !(migrating || requestedRelease)) continue;
+      // A release link can initially be served by the preceding worker.
+      // Navigate after activation so that the requested shell opens with the same save.
+      url.searchParams.delete('update');
+      client.navigate(url.href).catch(() => {});
     }
   })());
 });

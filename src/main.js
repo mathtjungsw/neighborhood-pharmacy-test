@@ -18,7 +18,8 @@ const icons={
   neighbors:'M2 10l5-5 5 5 M4 9v10h6v-7 M13 8l4-4 5 5 M14 10v9h6V9',
 };
 const labels={consult:'복약 상담',rx:'처방 접수',sale:'매장 판매',inquiry:'처방 문의'};
-let state={},s,tab='',city='서울',district='의원 앞',name='',active='',drug='',shipment='',forecast=null,weatherCity='',nextWeather=0,notice='',stamp=0,busy=false,wrong='',oldShop='';
+let state={},s,tab='',city='서울',district='의원 앞',name='',active='',drug='',shipment='',forecast=null,weatherCity='',nextWeather=0,notice='',stamp=0,busy=false,oldShop='';
+const answers=new Map();
 let visiting=null,visitWeather=null,opening=false,clockPending=false;
 let listing=null,listError='',listSequence=0,pageCursors=[''];
 let scene;
@@ -36,7 +37,7 @@ $('#dock').innerHTML=Object.entries(tabs).map(([k,label])=>button('tab:'+k,
   'aria-controls="desk" '+(k==='neighbors'?'aria-label="방문 · 다른 약국 보기"':''))).join('');
 function setView(k='',card=null){
   const previous=tab;
-  tab=k;visiting=card;drug='';shipment='';wrong='';notice='';visitWeather=null;
+  tab=k;visiting=card;drug='';shipment='';notice='';visitWeather=null;
   $('.sheet-scroll').scrollTop=0;
   if(card)getWeather(card.city).then(w=>{if(visiting===card){visitWeather=w;drawSky();}});
   if(k==='neighbors')readDirectory();
@@ -70,7 +71,8 @@ async function readDirectory(){
 async function refresh(){
   const seq=++stamp;
   try{const next=await snapshot();if(seq!==stamp)return;state=next;s=next.game;
-    if(oldShop!==(s?.id||'')){oldShop=s?.id||'';tab='';visiting=null;active='';drug='';wrong='';notice='';pageCursors=[''];}
+    if(oldShop!==(s?.id||'')){oldShop=s?.id||'';tab='';visiting=null;active='';drug='';answers.clear();notice='';pageCursors=[''];}
+    for(const [id,draft] of answers)if(s?.queue?.[id]?.step!==draft.step)answers.delete(id);
     draw();
   }catch{notice='기기 저장소를 열 수 없습니다. 브라우저의 저장 공간을 확인해 주세요.';draw();}
 }
@@ -103,18 +105,39 @@ function guideCard(k){
   '<div class="list">'+[['주성분',d.ingredient],['단위당 함량',d.strength],['대표 효능',d.use],['확인할 점',d.caution],['보관',d.storage]].map(([l,v])=>row(l,esc(v))).join('')+'</div>'+
   '<p><a class="source" href="'+esc(d.source)+'" target="_blank" rel="noopener">식약처 품목 '+esc(d.code)+' 원문 ↗</a></p><small>'+CATALOG_DATE+' · '+CATALOG_REVIEW+'</small>';
 }
+function drawGuestList(line){
+  const list=$('#guest-list');
+  for(const item of [...list.children])if(!s.queue[item.dataset.guest])item.remove();
+  line.forEach((guest,index)=>{
+    let item=list.children[index];
+    if(item?.dataset.guest!==guest.id){
+      item=[...list.children].find(b=>b.dataset.guest===guest.id)||document.createElement('button');
+      item.type='button';item.className='choice';item.dataset.guest=guest.id;item.dataset.act='guest:'+guest.id;
+      list.insertBefore(item,list.children[index]||null);
+    }
+    const label=(index+1)+'번 '+(guest.replyAt>Date.now()?'회신 대기':labels[caseFor(guest).kind]);
+    if(item.textContent!==label)item.textContent=label;
+    item.setAttribute('aria-pressed',String(guest.id===active));
+  });
+}
 function counter(){
-  const all=guests(s);if(!all.find(g=>g.id===active))active=all[0]?.id;
+  const all=guests(s);if(!s.queue[active])active=all[0]?.id;
+  drawGuestList(all);
   const g=s.queue[active];if(!g)return title('접수대','다음 손님을 기다리고 있어요.');
   const c=caseFor(g),step=c.steps[g.step],wait=g.replyAt>Date.now(),d=GOODS[c.drug];
-  const buttons='<div class="choice-row">'+all.map((q,i)=>button('guest:'+q.id,(i+1)+'번 '+(q.replyAt>Date.now()?'회신 대기':labels[caseFor(q).kind]),'choice '+(q.id===active?'selected':''))).join('')+'</div>';
+  const draft=answers.get(g.id);
+  $('#sheet-label').textContent=(all.findIndex(q=>q.id===g.id)+1)+'번 '+labels[c.kind]+(step?' · 질문 '+(g.step+1)+'/'+c.steps.length:'');
+  $('#consult-footer').hidden=wait;
+  $('#consult-submit').disabled=busy||(!!step&&draft?.value==null);
+  $('#consult-submit').textContent=step?'답변 확인':c.kind==='consult'?'상담 마치기':d.name+' 건네기';
+  $('#consult-feedback').textContent=draft?.retry?'다른 답을 골라 다시 확인해 주세요.':'';
   const learning=c.id===CASES[0].id?['tylenol','geborin']:[c.drug];
   const details=learning.filter(k=>DRUGS[k]).map(k=>{const v=DRUGS[k];return '<details class="label-card"><summary>'+esc(v.name)+' 라벨 보기</summary><p>'+esc(v.ingredient)+' · '+esc(v.strength)+'</p><p>'+esc(v.form)+' · '+esc(v.caution)+'</p><p>'+esc(v.storage)+'</p></details>';}).join('');
-  return buttons+title(esc(c.name),esc(c.question))+details+
-    (wrong?'<p class="notice" role="status">'+esc(wrong)+'</p>':'')+
+  return title(esc(c.name),esc(c.question))+details+
+    (draft?.note?'<p class="notice">'+esc(draft.note)+'</p>':'')+
     (wait?'<div class="notice">의원에 문의했어요. '+koreanTime(g.replyAt)+' 회신 예정 · 기다리는 동안 다른 손님을 받을 수 있어요.</div>':step?
-    '<div class="field">'+esc(step.prompt)+'</div><div class="options">'+step.options.map((opt,i)=>button('answer:'+i,esc(opt),'option')).join('')+'</div>':
-    '<p>'+esc(c.guide)+'</p>'+button('finish',c.kind==='consult'?'상담 마치기':esc(d.name)+' 건네기','primary'));
+    '<form id="consult-form" data-guest="'+esc(g.id)+'" data-step="'+g.step+'"><fieldset class="field"><legend>'+esc(step.prompt)+'</legend><div class="options">'+step.options.map((opt,i)=>'<label class="option"><input type="radio" name="answer" value="'+i+'" required><span>'+esc(opt)+'</span></label>').join('')+'</div></fieldset></form>':
+    '<form id="consult-form" data-guest="'+esc(g.id)+'" data-step="'+g.step+'"><p>'+esc(c.guide)+'</p></form>');
 }
 function inventory(){
   const entries=Object.keys(GOODS).sort((a,b)=>Number(!!s.slots[b])-Number(!!s.slots[a]));
@@ -153,6 +176,8 @@ function neighbors(){
 function draw(){
   loadWeather(s?.city||city);drawSky();
   const setup=!s&&!state.choice,locked=setup||!!state.choice;
+  $('#guest-list').hidden=locked||tab!=='counter';
+  $('#consult-footer').hidden=true;
   $('.play-layout').classList.toggle('welcome',locked);
   $('#desk').hidden=!locked&&!tab;
   $('#dock').hidden=locked||!!visiting;
@@ -175,6 +200,10 @@ function draw(){
   if($('#content').dataset.mark!==html){$('#content').innerHTML=html;$('#content').dataset.mark=html;
     for(const summary of $('#content').querySelectorAll('summary'))if(openLabels.includes(summary.textContent))summary.parentElement.open=true;
     if(formFocus&&$('#shop-name')){$('#shop-name').focus({preventScroll:true});$('#shop-name').setSelectionRange(pos,pos);}
+  }
+  if(!locked&&tab==='counter'){
+    const picked=answers.get(active)?.value;
+    for(const radio of document.querySelectorAll('#consult-form input'))radio.checked=Number(radio.value)===picked;
   }
 }
 function accountDialog(){
@@ -201,10 +230,11 @@ async function clicked(key){
     $('.sheet-scroll').scrollTop=0;readDirectory();return draw();
   }
   if(visiting&&!['login','logout','backup','choose'].includes(op))return;
+  if(op==='guest'&&tab==='counter'&&s?.queue[arg]){active=arg;notice='';return draw();}
   if(busy)return;
-  if(op==='guest'){active=arg;wrong='';}if(op==='drug')drug=arg;if(op==='guideList')drug='';if(op==='inspect')shipment=arg;
+  if(op==='drug')drug=arg;if(op==='guideList')drug='';if(op==='inspect')shipment=arg;
   notice='';
-  if(['guest','drug','guideList','inspect'].includes(op))return draw();
+  if(['drug','guideList','inspect'].includes(op))return draw();
   busy=true;
   try{
     if(op==='login'){const p=login();$('#account-dialog').close();await p;}
@@ -217,10 +247,15 @@ async function clicked(key){
       await refresh();notice='개점했어요. 접수에서 첫 손님을 만나세요.';
     }
     else if(op==='answer'){
-      const g=s.queue[active],step=caseFor(g).steps[g.step];
-      if(Number(arg)!==step.answer){wrong='라벨을 다시 살펴보세요. '+step.why;return;}
-      await action('answer',{guest:g.id,step:g.step,answer:Number(arg)});wrong=step.why;
-    }else if(op==='finish'){await action('finish',{guest:active,wet:wet()});wrong='';notice='손님 응대를 마쳤어요.';}
+      const g=s.queue[active],step=caseFor(g).steps[g.step],value=Number(arg);
+      if(value!==step.answer){
+        answers.set(g.id,{step:g.step,value,retry:true,note:step.why});
+        return;
+      }
+      $('#consult-submit').disabled=true;
+      await action('answer',{guest:g.id,step:g.step,answer:value});
+      answers.set(g.id,{step:g.step+1,note:step.why});
+    }else if(op==='finish'){await action('finish',{guest:active,wet:wet()});notice='손님 응대를 마쳤어요.';}
     else if(op==='order'){await action('order',{drug:arg,qty:3});notice='3개를 발주했어요.';}
     else if(op==='receive'){await action('receive',{order:shipment,place:arg});shipment='';notice='입고를 완료했어요.';}
     else if(op==='slot')await action('slot',{drug:arg});
@@ -233,12 +268,30 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if
 $('#account').onclick=()=>state.user?accountDialog():clicked('login');
 document.addEventListener('input',e=>{if(e.target.id==='shop-name')name=e.target.value;});
 document.addEventListener('change',e=>{
+  if(e.target.form?.id==='consult-form'){
+    const form=e.target.form,g=s?.queue[active];
+    if(form.dataset.guest!==active||Number(form.dataset.step)!==g?.step)return;
+    const previous=answers.get(active);
+    answers.set(active,{step:g.step,value:Number(e.target.value),note:previous?.note});
+    $('#consult-feedback').textContent='';
+    $('#consult-submit').disabled=busy;
+    return;
+  }
   if(e.target.form?.id!=='opening-form')return;
   if(e.target.name==='city')city=e.target.value;
   if(e.target.name==='district')district=e.target.value;
   draw();
 });
 document.addEventListener('submit',e=>{
+  if(e.target.id==='consult-form'){
+    e.preventDefault();
+    const form=e.target,g=s?.queue[active];
+    if(!g||busy||tab!=='counter'||state.choice||form.dataset.guest!==g.id||Number(form.dataset.step)!==g.step)return;
+    const selected=new FormData(form).get('answer');
+    if(!caseFor(g).steps[g.step])clicked('finish');
+    else if(selected!==null)clicked('answer:'+selected);
+    return;
+  }
   if(e.target.id!=='opening-form')return;
   e.preventDefault();
   if(!state.ready||opening)return;
@@ -249,7 +302,11 @@ startStorage(refresh);draw();
 requestAnimationFrame(()=>setTimeout(async()=>{
   try{
     const {mountScene}=await import('./scene.js');
-    scene=mountScene($('#scene'),{onPick(k){if(s&&!state.choice&&!visiting)openTab(k);}});
+    scene=mountScene($('#scene'),{onPick(k,guestIndex){
+      if(!s||state.choice||visiting)return;
+      if(guestIndex!=null)active=guests(s)[guestIndex]?.id||active;
+      openTab(k);
+    }});
     drawSky();
   }catch{ /* The store image and game menus remain usable without the 3D renderer. */ }
 },0));
