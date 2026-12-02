@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.firebase/
+*-debug.log*
+.env*.local
+playwright-report/
+test-results/
+__pycache__/
+
