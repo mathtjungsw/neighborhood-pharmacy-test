@@ -57,6 +57,7 @@ export function mountScene(container, { onPick } = {}) {
   const frameBounds=container.querySelector('#scene-frame');
   const still=frameBounds.querySelector('img');
   let renderer;
+  const handheld = window.matchMedia('(pointer: coarse)').matches;
   const limitedDevice = Math.min(navigator.hardwareConcurrency || 4, navigator.deviceMemory || 8) <= 4;
   try {
     renderer = new THREE.WebGLRenderer({
@@ -70,7 +71,7 @@ export function mountScene(container, { onPick } = {}) {
   canvas.setAttribute('aria-label', '약국 전경. 손님과 접수대, 약장, 입고 상자를 눌러 이용하세요.');
   Object.assign(canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', opacity: '0', touchAction: 'pan-y' });
   container.append(canvas);
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, limitedDevice ? 1.25 : 1.75));
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, handheld || limitedDevice ? 1.25 : 1.75));
   renderer.setClearColor(0x000000, 0);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -95,8 +96,9 @@ export function mountScene(container, { onPick } = {}) {
   world.add(rain.mesh);
 
   let root, raf = 0, running = true, contextLost = false, inView = true, redraw = true;
-  let state = { queue: 2, weatherCode: 0, hour: 12, focus: null };
-  let night = false, zoom = 1, prev = 0, animationTime = 0;
+  let state = { queue: 2, rain: false, night: false, focus: null, panelOpen: false };
+  let zoom = 1, prev = 0, renderedWidth=0, renderedHeight=0;
+  const frameInterval=handheld||limitedDevice?45:31;
   const guests = [];
   const hitMeshes = [];
   const animatedTarget = shopCenter.clone();
@@ -126,7 +128,11 @@ export function mountScene(container, { onPick } = {}) {
   function resize() {
     const width = container.clientWidth, height = container.clientHeight;
     if (!width || !height) return;
-    renderer.setSize(width, height, false);
+    if(width!==renderedWidth||height!==renderedHeight){
+      renderer.setSize(width, height, false);
+      renderedWidth=width;
+      renderedHeight=height;
+    }
     const frame=frameBounds.getBoundingClientRect(),stage=container.getBoundingClientRect();
     const scale=Math.min(Math.max(1,frame.width)/10.35,Math.max(1,frame.height)/6.9);
     shot.halfWidth=width/(2*scale);
@@ -138,20 +144,28 @@ export function mountScene(container, { onPick } = {}) {
     schedule();
   }
 
-  function update(next = {}) {
-    state = { ...state, ...next };
-    const queue = Number.isFinite(state.queue) ? Math.max(0, Math.min(4, state.queue)) : 2;
+  function update(next) {
+    if(next){
+      const visual={
+        queue:next.queue,
+        rain:wetCodes.has(Number(next.weatherCode)),
+        night:next.hour<6||next.hour>=19,
+        focus:focusPosition[next.focus]?next.focus:null,
+        panelOpen:next.panelOpen,
+      };
+      if(Object.keys(visual).every(key=>visual[key]===state[key]))return;
+      state=visual;
+    }
     guests.forEach((guest, i) => {
       if (!guest) return;
-      const visible = i < queue;
-      if (visible && !guest.visible) guest.userData.entry = reduceMotion.matches ? 0 : 1;
+      const visible = i < state.queue;
+      if (visible && !guest.visible) guest.userData.entry = reduceMotion.matches||state.panelOpen ? 0 : 1;
       guest.visible = visible;
     });
-    night = Number.isFinite(state.hour) && (state.hour < 6 || state.hour >= 19);
-    hemi.color.setHex(night ? 0xcedcee : 0xfffae7);
-    sun.color.setHex(night ? 0xffdeb1 : 0xffe9c8);
-    sun.intensity = night ? 2.0 : 2.8;
-    rain.mesh.visible = wetCodes.has(Number(state.weatherCode));
+    hemi.color.setHex(state.night ? 0xcedcee : 0xfffae7);
+    sun.color.setHex(state.night ? 0xffdeb1 : 0xffe9c8);
+    sun.intensity = state.night ? 2.0 : 2.8;
+    rain.mesh.visible = state.rain;
     target.copy(focusPosition[state.focus] || shopCenter);
     renderer.shadowMap.needsUpdate = true;
     redraw = true;
@@ -161,11 +175,10 @@ export function mountScene(container, { onPick } = {}) {
   function frame(now) {
     raf = 0;
     if (!running || !root || !inView || contextLost || document.hidden) return;
-    if (now - prev < 31) { schedule(); return; }
+    if (now - prev < frameInterval) { schedule(); return; }
     const dt = Math.min((now - prev) / 1000, .08);
     prev = now;
-    animationTime += dt;
-    const factor = reduceMotion.matches ? 1 : 1 - Math.exp(-8 * dt);
+    const factor = reduceMotion.matches||handheld ? 1 : 1 - Math.exp(-12 * dt);
     const nextZoom = focusPosition[state.focus] ? 1.34 : 1;
     let moving = animatedTarget.distanceToSquared(target) > .00002 || Math.abs(zoom - nextZoom) > .0004;
     animatedTarget.lerp(target, factor);
@@ -176,9 +189,9 @@ export function mountScene(container, { onPick } = {}) {
       moving ||= drawer.position.distanceToSquared(drawerOffset) > .00002;
       drawer.position.lerp(drawerOffset, factor);
     }
-    for (const [i, guest] of guests.entries()) {
+    for (const guest of guests) {
       if (!guest?.visible) continue;
-      const entry = guest.userData.entry || 0;
+      const entry = state.panelOpen ? 0 : guest.userData.entry || 0;
       if (entry > 0) {
         guest.position.z = guest.userData.baseZ + entry * .85;
         guest.position.y = guest.userData.baseY + Math.abs(Math.sin(entry * 14)) * .035;
@@ -186,13 +199,13 @@ export function mountScene(container, { onPick } = {}) {
         moving = true;
         renderer.shadowMap.needsUpdate = true;
       } else {
+        guest.userData.entry = 0;
         guest.position.z = guest.userData.baseZ;
         guest.position.y = guest.userData.baseY;
       }
-      if (!reduceMotion.matches) guest.rotation.y = guest.userData.yaw + Math.sin(animationTime*.70 + i*1.7)*.025;
     }
-    const animate = !reduceMotion.matches && (rain.mesh.visible || guests.some(g => g?.visible));
-    if (rain.mesh.visible && !reduceMotion.matches) rain.advance(dt);
+    const animate = rain.mesh.visible && !state.panelOpen && !reduceMotion.matches;
+    if (animate) rain.advance(dt);
     if (moving || redraw || animate) {
       applyCamera();
       renderer.render(world, camera);
@@ -252,7 +265,7 @@ export function mountScene(container, { onPick } = {}) {
       const action = guest ? 'counter' : stationByName[owner.name];
       if (guest) {
         guests[Number(guest[1])-1] = owner;
-        Object.assign(owner.userData, { baseY: owner.position.y, baseZ: owner.position.z, yaw: owner.rotation.y });
+        Object.assign(owner.userData, { baseY: owner.position.y, baseZ: owner.position.z });
       }
       if (owner.name === 'Drawer') { drawer = owner; drawerBase.copy(owner.position); }
       owner.traverse(child => {

@@ -11,7 +11,7 @@ if(emulate)connectAuthEmulator(auth,'http://127.0.0.1:9599',{disableWarnings:tru
 const db=openDB('dongne-pharmacy-'+project.projectId,1,{upgrade(d){d.createObjectStore('saves');}});
 const empty=()=>({device:'d'+crypto.randomUUID(),seq:0,rev:0,base:null,current:null,pending:[]});
 let owner='guest',user=null,ready=false,working=false,timer,notify=()=>{},message='',choice=null;
-let checkedAccount=null,lastCheck=0;
+let checkedAccount=null,lastCheck=0,scheduledAt=Infinity,syncAgain=false;
 let serial=Promise.resolve();
 const ordered=fn=>{const next=serial.then(fn);serial=next.catch(()=>{});return next;};
 async function mutate(key,fn){
@@ -22,9 +22,20 @@ async function mutate(key,fn){
 }
 const read=async key=>(await db).get('saves',key);
 const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('dongne-'+project.projectId):null;
-const changed=()=>{notify();channel?.postMessage(owner);};
+const changed=record=>{notify(record?describe(record):undefined);channel?.postMessage(owner);};
 channel?.addEventListener('message',e=>{if(e.data===owner)notify();});
-const schedule=(delay=1400)=>{clearTimeout(timer);timer=setTimeout(sync,delay);};
+function schedule(delay=650){
+  if(!user)return;
+  const due=Date.now()+delay;
+  if(due>=scheduledAt)return;
+  clearTimeout(timer);
+  scheduledAt=due;
+  timer=setTimeout(()=>{
+    scheduledAt=Infinity;
+    if(working)syncAgain=true;
+    else sync();
+  },delay);
+}
 function databaseURL(path){
   const origin=emulate?'http://127.0.0.1:9500':project.databaseURL;
   const url=new URL(path+'.json',origin);
@@ -96,11 +107,16 @@ async function sync(){
   working=true;notify();
   try{
     const record=await read(key)||empty();
-    const rev=await cloud(key,'/rev')||0;
-    let head=rev===record.rev&&record.base?{rev,game:record.base,seqs:record.seqs||{},listing:record.listing}:rev?await cloud(key):null;
+    let head;
+    if(record.base){
+      const rev=await cloud(key,'/rev')||0;
+      head=rev===record.rev?{rev,game:record.base,seqs:record.seqs||{},listing:record.listing}:rev?await cloud(key):null;
+    }else{
+      head=await cloud(key);
+    }
     if(key!==owner)return;
     lastCheck=Date.now();
-    if(head?.listing===1&&rev===record.rev&&!record.pending.length&&!record.candidate){
+    if(head?.listing===1&&head.rev===record.rev&&!record.pending.length&&!record.candidate){
       checkedAccount=key;message='계정 저장 완료';return;
     }
     if(head?.game)head.game=normalize(head.game);
@@ -137,7 +153,11 @@ async function sync(){
     }else if(latest?.pending.length)schedule(150);
     message=failed.length?'겹친 작업 보류 · '+failed[0]:'계정 저장 완료';
   }catch(e){message=navigator.onLine?'기기에 저장됨 · 서버 동기화 재시도 중':'오프라인 · 기기에 저장됨';schedule(12000);}
-  finally{working=false;changed();if(key!==owner&&user)schedule(10);}
+  finally{
+    working=false;changed();
+    if(syncAgain||key!==owner)schedule(50);
+    syncAgain=false;
+  }
 }
 export function startStorage(listener){
   notify=listener;
@@ -160,22 +180,26 @@ export function startStorage(listener){
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastCheck>30000)schedule(50);});
   setInterval(()=>{if(user&&!document.hidden&&!working&&Date.now()-lastCheck>=300000)schedule(100);},300000);
 }
-export async function snapshot(){
-  const key=owner,record=await read(key);
+function describe(record,key=owner){
   return {game:record?.current||null,user,ready:ready&&(!user||checkedAccount===key),choice,hasBackup:!!record?.backup,warning:record?.warning,
     status:!user?'이 기기에 저장':!record?.current&&checkedAccount!==key?
       (navigator.onLine?(message||'계정에 저장한 약국을 확인하고 있어요.'):'인터넷에 연결하면 계정 약국을 확인할 수 있어요.'):
       working?'계정 동기화 중':record?.pending.length?(navigator.onLine?'기기에 저장됨 · 동기화 대기':'오프라인 · 기기에 저장됨'):(message||'계정 연결됨')};
 }
+export async function snapshot(){
+  const key=owner,record=await read(key);
+  return key===owner?describe(record,key):snapshot();
+}
 export function action(type,data={}){
   return ordered(async()=>{
     if(!ready||choice||(type==='open'&&user&&checkedAccount!==owner))throw Error('기존 약국을 확인하고 있어요. 잠시 후 다시 시도해 주세요.');
     const key=owner;
-    await mutate(key,r=>{
+    const record=await mutate(key,r=>{
       const a={...data,type,id:'a'+crypto.randomUUID(),at:Date.now(),shop:r.current?.id||null};
       r.current=apply(r.current,a);if(user)r.pending.push({seq:++r.seq,action:a});
+      return r;
     });
-    changed();if(user)schedule();
+    changed(record);schedule();
   });
 }
 export function choose(which){

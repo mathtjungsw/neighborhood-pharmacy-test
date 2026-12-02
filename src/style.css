@@ -52,6 +52,7 @@ a { color: var(--forest); text-underline-offset: .18em; }
   pointer-events: none;
 }
 .topbar button { pointer-events: auto; }
+#new-release { position: fixed; top: calc(105px + env(safe-area-inset-top)); right: max(12px,env(safe-area-inset-right)); z-index: 4; background: var(--forest); border-color: var(--forest); color: white; }
 .brand { display: inline-flex; align-items: center; gap: .65rem; color: var(--ink); text-decoration: none; }
 .brandmark {
   display: inline-grid;

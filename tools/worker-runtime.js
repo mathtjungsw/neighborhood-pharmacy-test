@@ -13,10 +13,16 @@ function isGamePage(url) {
   return page.href === scope || page.href === shell;
 }
 
+self.addEventListener('message', event => {
+  if (event.data === 'pharmacy-release') event.source?.postMessage({release: release.version});
+});
+
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
-    await cache.addAll([...assets].map(url => new Request(url, {cache: 'no-cache'})));
+    await cache.addAll([...assets].map(url => new Request(url, {
+      cache: url.startsWith(new URL('assets/', scope).href) ? 'default' : 'no-cache',
+    })));
     await cache.put(shell, new Response(release.html, {
       headers: {'Content-Type': 'text/html; charset=utf-8'},
     }));

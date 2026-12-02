@@ -22,7 +22,7 @@ let state={},s,tab='',city='서울',district='의원 앞',name='',active='',drug
 const answers=new Map();
 let visiting=null,visitWeather=null,opening=false,clockPending=false;
 let listing=null,listError='',listSequence=0,pageCursors=[''];
-let scene;
+let scene,paint=0;
 new ResizeObserver(([entry])=>{
   $('.play-layout').style.setProperty('--sheet-height',entry.target.offsetHeight+'px');
 }).observe($('#desk'));
@@ -68,13 +68,16 @@ async function readDirectory(){
   catch{if(seq===listSequence)listError='약국 목록을 불러올 수 없어요. 인터넷 연결을 확인해 주세요.';}
   if(seq===listSequence&&tab==='neighbors')draw();
 }
-async function refresh(){
+function queueDraw(){
+  if(!paint)paint=requestAnimationFrame(()=>{paint=0;draw();});
+}
+async function refresh(committed){
   const seq=++stamp;
-  try{const next=await snapshot();if(seq!==stamp)return;state=next;s=next.game;
+  try{const next=committed||await snapshot();if(seq!==stamp)return;state=next;s=next.game;
     if(oldShop!==(s?.id||'')){oldShop=s?.id||'';tab='';visiting=null;active='';drug='';answers.clear();notice='';pageCursors=[''];}
     for(const [id,draft] of answers)if(s?.queue?.[id]?.step!==draft.step)answers.delete(id);
-    draw();
-  }catch{notice='기기 저장소를 열 수 없습니다. 브라우저의 저장 공간을 확인해 주세요.';draw();}
+    queueDraw();
+  }catch{notice='기기 저장소를 열 수 없습니다. 브라우저의 저장 공간을 확인해 주세요.';queueDraw();}
 }
 function loadWeather(location){
   if(weatherCity===location && Date.now()<nextWeather)return;
@@ -89,7 +92,10 @@ function drawSky(){
   const w=visiting?visitWeather:forecast;
   $('#weather').textContent=w?sky(w.code)+' '+w.temp+'° · '+(w.stale?'최근 자료':koreanTime(Date.now())):koreanTime(Date.now())+' · 날씨 확인 중';
   $('#caption').textContent=visiting?dateKey(visiting.opened)+' 개점 · 선반 '+visiting.level+'단계 · 누적 응대 '+visiting.total+'건':s?(notice&&!tab?notice+' · ':'')+'대기 '+guests(s).length+'명 · '+state.status:'개점 준비 중';
-  scene?.update({queue:visiting?0:s?guests(s).length:2,weatherCode:w?.code||0,hour:hourKST(Date.now()),focus:tab||null});
+  scene?.update({
+    queue:visiting?0:s?guests(s).length:2,weatherCode:w?.code||0,
+    hour:hourKST(Date.now()),focus:tab,panelOpen:!!tab||!s||!!state.choice,
+  });
 }
 function welcome(){
   const options=(field,values,selected)=>values.map(v=>'<label><input type="radio" name="'+field+'" value="'+v+'" '+(v===selected?'checked':'')+'><span>'+v+'</span></label>').join('');
@@ -174,6 +180,7 @@ function neighbors(){
     '<div class="choice-row">'+(pageCursors.length>1?button('prevList','이전 목록'):'')+(listing.next?button('nextList','다음 목록'):'')+'</div>';
 }
 function draw(){
+  if(paint){cancelAnimationFrame(paint);paint=0;}
   loadWeather(s?.city||city);drawSky();
   const setup=!s&&!state.choice,locked=setup||!!state.choice;
   $('#guest-list').hidden=locked||tab!=='counter';
@@ -195,10 +202,12 @@ function draw(){
     [ ['local','이 기기',state.choice.local],['cloud','계정',state.choice.cloud.game] ].map(([k,l,g])=>button('choose:'+k,l+' · '+esc(g.name)+' · '+esc(g.city)+' · '+dateKey(g.updated)+' '+koreanTime(g.updated),'secondary')).join('');
   else if(!s){if($('#opening-form'))return;html=welcome();}
   else html=tab?({counter,shelf:inventory,order:ordering,ledger,guide,neighbors}[tab])():'';
-  const formFocus=document.activeElement?.id==='shop-name',pos=formFocus?$('#shop-name').selectionStart:0;
-  const openLabels=[...$('#content').querySelectorAll('details[open] summary')].map(x=>x.textContent);
-  if($('#content').dataset.mark!==html){$('#content').innerHTML=html;$('#content').dataset.mark=html;
-    for(const summary of $('#content').querySelectorAll('summary'))if(openLabels.includes(summary.textContent))summary.parentElement.open=true;
+  const content=$('#content');
+  if(content.dataset.mark!==html){
+    const formFocus=document.activeElement?.id==='shop-name',pos=formFocus?$('#shop-name').selectionStart:0;
+    const openLabels=[...content.querySelectorAll('details[open] summary')].map(x=>x.textContent);
+    content.innerHTML=html;content.dataset.mark=html;
+    for(const summary of content.querySelectorAll('summary'))if(openLabels.includes(summary.textContent))summary.parentElement.open=true;
     if(formFocus&&$('#shop-name')){$('#shop-name').focus({preventScroll:true});$('#shop-name').setSelectionRange(pos,pos);}
   }
   if(!locked&&tab==='counter'){
@@ -244,7 +253,7 @@ async function clicked(key){
     else if(op==='open'){
       opening=true;draw();
       await action('open',{name:name.trim()||'우리동네약국',city,district});
-      await refresh();notice='개점했어요. 접수에서 첫 손님을 만나세요.';
+      notice='개점했어요. 접수에서 첫 손님을 만나세요.';
     }
     else if(op==='answer'){
       const g=s.queue[active],step=caseFor(g).steps[g.step],value=Number(arg);
@@ -255,14 +264,18 @@ async function clicked(key){
       $('#consult-submit').disabled=true;
       await action('answer',{guest:g.id,step:g.step,answer:value});
       answers.set(g.id,{step:g.step+1,note:step.why});
-    }else if(op==='finish'){await action('finish',{guest:active,wet:wet()});notice='손님 응대를 마쳤어요.';}
+    }else if(op==='finish'){
+      $('#consult-submit').disabled=true;
+      await action('finish',{guest:active,wet:wet()});
+      notice='손님 응대를 마쳤어요.';
+    }
     else if(op==='order'){await action('order',{drug:arg,qty:3});notice='3개를 발주했어요.';}
     else if(op==='receive'){await action('receive',{order:shipment,place:arg});shipment='';notice='입고를 완료했어요.';}
     else if(op==='slot')await action('slot',{drug:arg});
     else if(op==='recall'||op==='clearLot')await action(op,{lot:arg});
     else if(op==='upgrade')await action('upgrade',{level:s.level});
   }catch(e){notice=String(e.code||'').startsWith('auth/')?({'auth/popup-closed-by-user':'로그인 창이 닫혔어요. 다시 로그인할 수 있어요.','auth/popup-blocked':'팝업을 허용한 뒤 다시 눌러 주세요.'}[e.code]||'Google 로그인에 실패했어요. '+e.code):e.message;}
-  finally{busy=false;opening=false;await refresh();}
+  finally{busy=false;opening=false;draw();}
 }
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(el)clicked(el.dataset.act);});
 $('#account').onclick=()=>state.user?accountDialog():clicked('login');
@@ -312,19 +325,26 @@ requestAnimationFrame(()=>setTimeout(async()=>{
 },0));
 if(import.meta.env.PROD && 'serviceWorker' in navigator){
   const workers=navigator.serviceWorker;
-  let controlled=!!workers.controller;
-  workers.addEventListener('controllerchange',()=>{
-    if(controlled&&!s&&!busy&&!name&&city==='서울'&&district==='의원 앞')location.reload();
-    controlled=!!workers.controller;
+  const build=document.querySelector('meta[name="pharmacy-release"]')?.content;
+  const updateButton=$('#new-release');
+  const askVersion=()=>workers.controller?.postMessage('pharmacy-release');
+  workers.addEventListener('message',event=>{
+    if(event.source!==workers.controller||!event.data?.release||event.data.release===build)return;
+    if(state.ready&&!s&&!busy&&!name&&city==='서울'&&district==='의원 앞')location.reload();
+    else updateButton.hidden=false;
   });
+  updateButton.onclick=()=>{if(!busy)location.reload();};
+  workers.addEventListener('controllerchange',askVersion);
+  askVersion();
   window.addEventListener('load',async()=>{
     try{
       const registration=await workers.register('./sw.js',{updateViaCache:'none'});
       let lastCheck=0;
       function checkUpdate(){
-        if(document.hidden||!navigator.onLine||Date.now()-lastCheck<300000)return;
+        if(document.hidden||!navigator.onLine||Date.now()-lastCheck<60000)return;
         lastCheck=Date.now();
         registration.update().catch(()=>{});
+        askVersion();
       }
       checkUpdate();
       document.addEventListener('visibilitychange',checkUpdate);
