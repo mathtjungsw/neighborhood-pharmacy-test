@@ -35,7 +35,7 @@ self.addEventListener('activate', event => {
     await self.clients.claim();
     for (const client of await self.clients.matchAll({type: 'window'})) {
       const url = new URL(client.url);
-      const requestedRelease = url.searchParams.get('update') === release.version;
+      const requestedRelease = older.length > 0 && url.searchParams.get('update') === release.version;
       if (!isGamePage(url) || !(migrating || requestedRelease)) continue;
       // A release link can initially be served by the preceding worker.
       // Navigate after activation so that the requested shell opens with the same save.
