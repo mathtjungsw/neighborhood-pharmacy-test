@@ -254,7 +254,26 @@ requestAnimationFrame(()=>setTimeout(async()=>{
   }catch{ /* The store image and game menus remain usable without the 3D renderer. */ }
 },0));
 if(import.meta.env.PROD && 'serviceWorker' in navigator){
-  window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+  const workers=navigator.serviceWorker;
+  let controlled=!!workers.controller;
+  workers.addEventListener('controllerchange',()=>{
+    if(controlled&&!s&&!busy&&!name&&city==='서울'&&district==='의원 앞')location.reload();
+    controlled=!!workers.controller;
+  });
+  window.addEventListener('load',async()=>{
+    try{
+      const registration=await workers.register('./sw.js',{updateViaCache:'none'});
+      let lastCheck=0;
+      function checkUpdate(){
+        if(document.hidden||!navigator.onLine||Date.now()-lastCheck<300000)return;
+        lastCheck=Date.now();
+        registration.update().catch(()=>{});
+      }
+      checkUpdate();
+      document.addEventListener('visibilitychange',checkUpdate);
+      window.addEventListener('online',checkUpdate);
+    }catch{ /* The game also runs when offline installation is unavailable. */ }
+  });
 }
 setInterval(async()=>{
   if(document.hidden||busy||clockPending)return;
